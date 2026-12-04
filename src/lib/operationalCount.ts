@@ -7,7 +7,6 @@
  */
 
 import {
-  isScheduledPublishStage,
   isPendingScheduledReview,
   operationalToday,
 } from "@/lib/scheduledPublishStage";
@@ -51,13 +50,9 @@ export function countOperationalDemands(
   for (const row of rows) {
     if (!isActiveOwnedRow(row, userId)) continue;
     total += 1;
-    // Fora da fila operacional: dispatch ativo, etapa canônica `publicar` ou
-    // conferência de publicação (`revisar_publicacao`) com data futura.
-    if (
-      activeDispatchIds.has(row.id) ||
-      isScheduledPublishStage(row) ||
-      isPendingScheduledReview(row, today)
-    ) {
+    // Fora da fila operacional: dispatch ativo ou conferência de publicação
+    // (`revisar_publicacao`) com data futura. `publicar` sem dispatch conta na fila.
+    if (activeDispatchIds.has(row.id) || isPendingScheduledReview(row, today)) {
       scheduled += 1;
     }
   }

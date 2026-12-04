@@ -1,9 +1,8 @@
 /**
  * ETAPA CANÔNICA DE PUBLICAÇÃO AGENDADA.
  *
- * Cards cuja etapa atual é `publicar` ("Publicar agendado") NÃO fazem parte da
- * fila operacional da Visão Geral (`/kanban-central`): eles já estão agendados e
- * têm tela própria (Home → Agendamentos). A comparação é feita SEMPRE pela
+ * `publicar` SEM dispatch ativo = pendente de agendamento e continua na fila
+ * operacional; COM dispatch ativo = já agendado e sai da fila (Home → Agendamentos). A comparação é feita SEMPRE pela
  * `function_key` estável, nunca pelo label exibido.
  *
  * Nada é excluído/alterado no banco — apenas não é renderizado/contado ali.
@@ -57,8 +56,7 @@ export function isPendingScheduledReview(
 
 /**
  * Predicado único usado pela Visão Geral (cards, agrupamentos, contadores,
- * reordenação e busca): o card sai do board operacional quando está na etapa
- * `publicar`, quando possui dispatch de publicação ativo, ou quando é uma
+ * reordenação e busca): o card sai do board operacional quando possui dispatch de publicação ativo, ou quando é uma
  * conferência de publicação cuja data ainda não chegou.
  */
 export function isOutOfOperationalBoard(
@@ -66,7 +64,6 @@ export function isOutOfOperationalBoard(
   activeDispatchIds?: Set<string> | ReadonlySet<string> | null,
   today?: string,
 ): boolean {
-  if (isScheduledPublishStage(row)) return true;
   if (isPendingScheduledReview(row, today)) return true;
   return !!activeDispatchIds?.has(row.id);
 }

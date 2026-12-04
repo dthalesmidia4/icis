@@ -86,7 +86,7 @@ import { resolveCurrentAndNext } from "@/lib/currentWorkCard";
 import { useNowTick } from "@/hooks/useNowTick";
 
 import { useActiveDispatchIds } from "@/hooks/useActiveDispatchIds";
-import { isScheduledPublishStage, isOutOfOperationalBoard, isPendingScheduledReview } from "@/lib/scheduledPublishStage";
+import { isOutOfOperationalBoard, isPendingScheduledReview } from "@/lib/scheduledPublishStage";
 
 import { usePendingEvaluationCards, type PendingEvaluationCard } from "@/hooks/usePendingEvaluationCards";
 import { EvaluatePlanCardModal } from "@/components/EvaluatePlanCardModal";
@@ -758,9 +758,8 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
     }
     // Ocultar cards diários cuja próxima ocorrência ainda não chegou
     baseCards = baseCards.filter(card => isDailyCardVisibleNow(card as any));
-    // Cards na etapa canônica `publicar` ("Publicar agendado") NUNCA aparecem na
-    // Visão Geral — nem na busca: eles têm tela própria (Home → Agendamentos).
-    baseCards = baseCards.filter(card => !isScheduledPublishStage(card as any));
+    // `publicar` sem dispatch ativo = pendente de agendamento: permanece na fila.
+    // Só o dispatch ativo (abaixo) tira o card da Visão Geral.
     // `revisar_publicacao` já está agendado: só aparece quando chega a data de
     // publicação, para o responsável conferir e prosseguir para "Entregar".
     baseCards = baseCards.filter(card => !isPendingScheduledReview(card as any));
