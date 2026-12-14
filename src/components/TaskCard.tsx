@@ -1537,7 +1537,18 @@ if (!card.tenant_id || !card.demand_type_key || jumpingStep) return;
 
   const executeDeliver = async () => {
     if (!card || delivering) return;
-    const pipelineId = pipelineStatuses[0]?.pipeline_id;
+    // Pipeline real do próprio card (a prop pode vir vazia ou ser de outro card).
+    const { data: demandRow, error: demandErr } = await supabase
+      .from("demands")
+      .select("pipeline_id,tenant_id,status_id")
+      .eq("id", card.id)
+      .eq("tenant_id", card.tenant_id)
+      .maybeSingle();
+    if (demandErr) {
+      toast.error(`Não foi possível ler a demanda: ${demandErr.message}`);
+      return;
+    }
+    const pipelineId = (demandRow as any)?.pipeline_id as string | undefined;
     if (!pipelineId) {
       toast.error("Pipeline não encontrado para esta demanda.");
       return;

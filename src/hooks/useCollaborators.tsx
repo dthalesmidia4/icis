@@ -53,7 +53,7 @@ export function useCollaborators(tenantId: string | null | undefined) {
           .eq("allowed", true),
         supabase
           .from("demands")
-          .select("id, assigned_to, archived_at, is_draft, current_function_key, publish_date")
+          .select("id, assigned_to, archived_at, is_draft, current_function_key, publish_date, attachments")
           .eq("tenant_id", tenantId)
           .is("archived_at", null)
           .eq("is_draft", false),

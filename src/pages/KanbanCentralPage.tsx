@@ -742,7 +742,10 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
 
   // Filtrar cards por cliente, período e status
   const filteredCards = useMemo(() => {
-    let baseCards = selectedPeriodFilter === "all" ? [...cards, ...archivedCards] : cards;
+    // Arquivados NUNCA entram na fila operacional; só aparecem em busca explícita
+    // com período "Todos" (o histórico da coluna usa columnHistoryRows).
+    let baseCards = selectedPeriodFilter === "all" && isSearching ? [...cards, ...archivedCards] : cards;
+    if (!isSearching) baseCards = baseCards.filter(card => !card.isArchived && !card.archived_at);
 
     if (selectedClientFilter !== "all") {
       baseCards = baseCards.filter(card => card.clientId === selectedClientFilter);
@@ -768,8 +771,10 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
     // eles ficam disponíveis apenas em Home → Agendamentos (dispatcher).
     // Durante uma busca ativa, nada é escondido por dispatch: quem procura
     // precisa achar o card onde ele estiver.
+    // Predicado único: dispatch ativo, revisão futura e publicar pronto
+    // (anexo final + data futura) saem da fila.
     if (!isSearching) {
-      baseCards = baseCards.filter(card => !activeDispatchIds.has(card.id));
+      baseCards = baseCards.filter(card => !isOutOfOperationalBoard(card as any, activeDispatchIds));
     }
 
     // Fila de liberação: SÓ quando ativada, demandas não liberadas deixam de
@@ -3036,6 +3041,7 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
 
             // Cards ATIVOS deste colaborador (modo normal)
             const activeColumnCards = filteredCards.filter((card) => {
+              if (!isSearching && (card.isArchived || card.archived_at)) return false;
               if (columnUserId === "__unassigned__") return !card.assigned_to && !(card.additional_assignees?.length);
               return card.assigned_to === columnUserId || (card.additional_assignees?.includes(columnUserId) ?? false);
             });

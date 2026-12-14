@@ -7,7 +7,7 @@
  */
 
 import {
-  isPendingScheduledReview,
+  isOutOfOperationalBoard,
   operationalToday,
 } from "@/lib/scheduledPublishStage";
 
@@ -18,6 +18,7 @@ export interface CountableDemandRow {
   archived_at?: string | null;
   is_draft?: boolean | null;
   publish_date?: string | null;
+  attachments?: unknown;
 }
 
 export interface OperationalCounts {
@@ -52,7 +53,7 @@ export function countOperationalDemands(
     total += 1;
     // Fora da fila operacional: dispatch ativo ou conferência de publicação
     // (`revisar_publicacao`) com data futura. `publicar` sem dispatch conta na fila.
-    if (activeDispatchIds.has(row.id) || isPendingScheduledReview(row, today)) {
+    if (isOutOfOperationalBoard(row, activeDispatchIds, today)) {
       scheduled += 1;
     }
   }

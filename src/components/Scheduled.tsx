@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { isReadyPlannedPublish } from "@/lib/scheduledPublishStage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ChevronRight, Loader2, CalendarDays, Filter, Paperclip, Archive, Calendar, ChevronLeft, CalendarClock } from "lucide-react";
@@ -238,12 +239,22 @@ const Scheduled = () => {
       });
 
       const allMappedCards: CentralKanbanCard[] = (demandsData || [])
-        .filter(demand => demand.pipeline_statuses?.name === "Agendar Publicação" || dispatchByCard.has(demand.id))
+        .filter(demand =>
+          demand.pipeline_statuses?.name === "Agendar Publicação" ||
+          dispatchByCard.has(demand.id) ||
+          (!demand.archived_at && isReadyPlannedPublish(demand as any)))
         .map(demand => {
           const company = demand.tenant_companies;
           const dispatch = dispatchByCard.get(demand.id) || null;
           return {
             id: demand.id,
+            pipeline_id: (demand as any).pipeline_id ?? null,
+            status_id: (demand as any).status_id ?? null,
+            current_function_key: (demand as any).current_function_key ?? null,
+            demand_type_key: (demand as any).demand_type_key ?? null,
+            assigned_to: (demand as any).assigned_to ?? null,
+            archived_at: (demand as any).archived_at ?? null,
+            awaiting_schedule: !dispatch && isReadyPlannedPublish(demand as any),
             title: demand.title,
             description: demand.description || null,
             objective: demand.objective || null,
@@ -838,7 +849,11 @@ const Scheduled = () => {
                       failed: { label: "Falhou", className: "bg-destructive/10 text-destructive border-destructive/30" },
                       cancelled: { label: "Cancelado", className: "bg-muted text-muted-foreground border-border" },
                     };
-                    const badge = dispatchStatus ? statusMeta[dispatchStatus] : null;
+                    const badge = dispatchStatus
+                      ? statusMeta[dispatchStatus]
+                      : (card as any).awaiting_schedule
+                        ? { label: "Aguardando agendamento", className: "bg-amber-500/10 text-amber-600 border-amber-500/30" }
+                        : null;
                     return (
                       <tr
                         key={card.id}
@@ -876,7 +891,7 @@ const Scheduled = () => {
                               onClick={(e) => { e.stopPropagation(); setRescheduleCard(card); }}
                             >
                               <CalendarClock className="h-3.5 w-3.5" />
-                              Reagendar
+                              {(card as any).awaiting_schedule ? "Agendar" : "Reagendar"}
                             </Button>
                           )}
                         </td>

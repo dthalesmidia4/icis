@@ -60,11 +60,39 @@ export function isPendingScheduledReview(
  * conferência de publicação cuja data ainda não chegou.
  */
 export function isOutOfOperationalBoard(
-  row: { id: string; current_function_key?: string | null; publish_date?: string | null },
+  row: { id: string; current_function_key?: string | null; publish_date?: string | null; attachments?: unknown },
   activeDispatchIds?: Set<string> | ReadonlySet<string> | null,
   today?: string,
 ): boolean {
   if (isPendingScheduledReview(row, today)) return true;
+  if (isReadyPlannedPublish(row, today)) return true;
   return !!activeDispatchIds?.has(row.id);
 }
 
+
+/** Anexo final válido (attachments, nunca reference_attachments): precisa de url/path. */
+export function hasFinalAttachments(attachments: unknown): boolean {
+  if (!Array.isArray(attachments)) return false;
+  return attachments.some((a: any) => {
+    if (!a || typeof a !== "object") return false;
+    const ref = a.url ?? a.path ?? a.file_url ?? a.storage_path;
+    return typeof ref === "string" && ref.trim().length > 0;
+  });
+}
+
+/**
+ * `publicar` com mídia final e data futura válida = pronto, só aguardando o
+ * agendamento. Sai da fila operacional e aparece em Conteúdos agendados como
+ * "Aguardando agendamento". No dia da publicação (ou atrasado) volta à fila.
+ * Sem anexo final ou sem data válida continua na fila.
+ */
+export function isReadyPlannedPublish(
+  row: { current_function_key?: string | null; publish_date?: string | null; attachments?: unknown } | null | undefined,
+  today: string = operationalToday(),
+): boolean {
+  if (!isScheduledPublishStage(row)) return false;
+  const d = (row?.publish_date ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  if (d <= today) return false;
+  return hasFinalAttachments(row?.attachments);
+}

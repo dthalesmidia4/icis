@@ -17,7 +17,7 @@ import {
 } from "@/lib/officeSchedule";
 import { zonedClockParts } from "@/lib/reorderSequence";
 import { isClientWaitingFunction, normalizeWorkArea, type WorkArea } from "@/lib/flowFunctions";
-import { isPendingScheduledReview, operationalToday } from "@/lib/scheduledPublishStage";
+import { isPendingScheduledReview, isReadyPlannedPublish, operationalToday } from "@/lib/scheduledPublishStage";
 
 
 
@@ -55,6 +55,7 @@ export interface OfficeCard {
   /** Timestamp de fim previsto (delivery_date + delivery_time) ou null. */
   endTs: number | null;
   isLate: boolean;
+  attachments?: unknown;
 }
 
 
@@ -114,6 +115,7 @@ interface RawDemand {
   released_at: string | null;
   status_id: string | null;
   is_daily_card?: boolean | null;
+  attachments?: unknown;
 }
 
 const toTs = (date?: string | null, time?: string | null): number | null => {
@@ -125,11 +127,12 @@ const toTs = (date?: string | null, time?: string | null): number | null => {
 };
 
 const DEMAND_COLUMNS =
-  "id, title, client_id, assigned_to, additional_assignees, current_function_key, demand_type, demand_type_key, origin, work_area, due_date, due_time, delivery_date, delivery_time, publish_date, publish_time, released_at, status_id, is_daily_card";
+  "id, title, client_id, assigned_to, additional_assignees, current_function_key, demand_type, demand_type_key, origin, work_area, due_date, due_time, delivery_date, delivery_time, publish_date, publish_time, released_at, status_id, is_daily_card, attachments";
 
 /** Projeta uma linha realtime de `demands` no shape mínimo usado pelo escritório. */
 const projectDemand = (row: Record<string, any>): RawDemand => ({
   id: row.id,
+  attachments: row.attachments ?? null,
   title: row.title ?? null,
   client_id: row.client_id ?? null,
   assigned_to: row.assigned_to ?? null,
@@ -374,6 +377,7 @@ export function useOfficeOverview(
           deliveryDate: d.delivery_date,
           deliveryTime: d.delivery_time,
           publishDate: d.publish_date,
+          attachments: d.attachments ?? null,
           publishTime: d.publish_time,
           isDailyCard: !!d.is_daily_card,
           startTs,
@@ -423,6 +427,10 @@ export function useOfficeOverview(
             // Conferência de publicação só entra na mesa a partir da data.
             !isPendingScheduledReview(
               { current_function_key: c.functionKey, publish_date: c.publishDate },
+              today,
+            ) &&
+            !isReadyPlannedPublish(
+              { current_function_key: c.functionKey, publish_date: c.publishDate, attachments: c.attachments },
               today,
             ),
         )
