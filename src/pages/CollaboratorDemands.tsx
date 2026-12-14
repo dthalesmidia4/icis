@@ -235,7 +235,7 @@ const CollaboratorDemands = () => {
     }
   };
 
-  const { activeDispatchIds } = useActiveDispatchIds(tenantId);
+  const { activeDispatchIds, failedOrCancelledDispatchIds } = useActiveDispatchIds(tenantId);
   const { byAssignee: evalByAssignee, refetch: refetchEval } = usePendingEvaluationCards(tenantId);
   const evaluateCards = useMemo(
     () => (userId ? (evalByAssignee.get(userId) || []) : []),
@@ -247,7 +247,7 @@ const CollaboratorDemands = () => {
 
   const sortedCards = useMemo(() => {
     const arr = [...cards].filter(
-      (c) => !isOutOfOperationalBoard(c as any, activeDispatchIds) && isOperationallyReleased(c, releaseConfig),
+      (c) => !isOutOfOperationalBoard(c as any, activeDispatchIds, undefined, failedOrCancelledDispatchIds) && isOperationallyReleased(c, releaseConfig),
     );
     const getVal = (c: KanbanCardData): string => {
       switch (sortKey) {
@@ -266,7 +266,7 @@ const CollaboratorDemands = () => {
       return sortDir === "asc" ? cmp : -cmp;
     });
     return arr;
-  }, [cards, sortKey, sortDir, collaboratorName, activeDispatchIds, releaseConfig]);
+  }, [cards, sortKey, sortDir, collaboratorName, activeDispatchIds, failedOrCancelledDispatchIds, releaseConfig]);
 
   const totalCards = sortedCards.length;
 

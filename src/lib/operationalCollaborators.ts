@@ -89,6 +89,7 @@ export interface BuildParams {
   profiles: ProfileRow[];
   demandRows: CountableDemandRow[];
   activeDispatchIds: Set<string> | ReadonlySet<string>;
+  failedOrCancelledDispatchIds?: ReadonlySet<string> | null;
   today?: string;
 }
 
@@ -141,7 +142,7 @@ export function buildOperationalCollaborators(params: BuildParams): BuildResult 
     const profile = profileById.get(userId);
     const areas = areasByUser.get(userId);
     const hasFn = !!areas;
-    const counts = countOperationalDemands(demandRows, userId, activeDispatchIds, params.today);
+    const counts = countOperationalDemands(demandRows, userId, activeDispatchIds, params.today, params.failedOrCancelledDispatchIds);
     return {
       userId,
       fullName: profile?.full_name || "Colaborador",

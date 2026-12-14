@@ -19,6 +19,7 @@ export interface CountableDemandRow {
   is_draft?: boolean | null;
   publish_date?: string | null;
   attachments?: unknown;
+  dispatch_status?: string | null;
 }
 
 export interface OperationalCounts {
@@ -45,15 +46,16 @@ export function countOperationalDemands(
   userId: string,
   activeDispatchIds: Set<string> | ReadonlySet<string>,
   today: string = operationalToday(),
+  failedOrCancelledDispatchIds?: ReadonlySet<string> | null,
 ): OperationalCounts {
   let total = 0;
   let scheduled = 0;
   for (const row of rows) {
     if (!isActiveOwnedRow(row, userId)) continue;
     total += 1;
-    // Fora da fila operacional: dispatch ativo ou conferência de publicação
-    // (`revisar_publicacao`) com data futura. `publicar` sem dispatch conta na fila.
-    if (isOutOfOperationalBoard(row, activeDispatchIds, today)) {
+    // Mesmo predicado da fila: ativo, publicação pronta e conferência futura;
+    // último failed/cancelled sem ativo exige ação e conta na operação.
+    if (isOutOfOperationalBoard(row, activeDispatchIds, today, failedOrCancelledDispatchIds)) {
       scheduled += 1;
     }
   }

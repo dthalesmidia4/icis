@@ -14,6 +14,43 @@ export const SCHEDULED_PUBLISH_FUNCTION_KEY = "publicar";
 /** `function_key` da conferência pós-agendamento. */
 export const REVIEW_PUBLISH_FUNCTION_KEY = "revisar_publicacao";
 
+export const OPERATIONAL_DISPATCH_STATUSES = ["scheduled", "dispatching", "failed", "cancelled", "published"];
+
+interface OperationalDispatchRow {
+  card_id: string;
+  status: string;
+  updated_at?: string | null;
+  created_at?: string | null;
+}
+
+/** Active means ANY active dispatch; failures only apply to the latest dispatch. */
+export function collectOperationalDispatchIds(rows: readonly OperationalDispatchRow[]) {
+  const activeDispatchIds = new Set<string>();
+  const failedOrCancelledDispatchIds = new Set<string>();
+  const latest = new Map<string, OperationalDispatchRow>();
+  const timestamp = (value?: string | null) => {
+    const ts = Date.parse(value || "");
+    return Number.isFinite(ts) ? ts : 0;
+  };
+  for (const row of rows) {
+    if (!row.card_id) continue;
+    if (row.status === "scheduled" || row.status === "dispatching") activeDispatchIds.add(row.card_id);
+    const previous = latest.get(row.card_id);
+    const updated = timestamp(row.updated_at || row.created_at);
+    const previousUpdated = previous ? timestamp(previous.updated_at || previous.created_at) : -1;
+    if (!previous || updated > previousUpdated ||
+      (updated === previousUpdated && timestamp(row.created_at) > timestamp(previous.created_at))) {
+      latest.set(row.card_id, row);
+    }
+  }
+  for (const row of latest.values()) {
+    if (!activeDispatchIds.has(row.card_id) && (row.status === "failed" || row.status === "cancelled")) {
+      failedOrCancelledDispatchIds.add(row.card_id);
+    }
+  }
+  return { activeDispatchIds, failedOrCancelledDispatchIds };
+}
+
 export function isScheduledPublishStageKey(key: string | null | undefined): boolean {
   return (key ?? null) === SCHEDULED_PUBLISH_FUNCTION_KEY;
 }
@@ -56,17 +93,20 @@ export function isPendingScheduledReview(
 
 /**
  * Predicado único usado pela Visão Geral (cards, agrupamentos, contadores,
- * reordenação e busca): o card sai do board operacional quando possui dispatch de publicação ativo, ou quando é uma
- * conferência de publicação cuja data ainda não chegou.
+ * reordenação e busca): ativo prevalece; último failed/cancelled sem ativo
+ * exige ação. Nos demais casos, publicação pronta ou conferência futura sai da fila.
  */
 export function isOutOfOperationalBoard(
-  row: { id: string; current_function_key?: string | null; publish_date?: string | null; attachments?: unknown },
+  row: { id: string; current_function_key?: string | null; publish_date?: string | null; attachments?: unknown; dispatch_status?: string | null },
   activeDispatchIds?: Set<string> | ReadonlySet<string> | null,
   today?: string,
+  failedOrCancelledDispatchIds?: ReadonlySet<string> | null,
 ): boolean {
+  if (activeDispatchIds?.has(row.id)) return true;
+  if (failedOrCancelledDispatchIds?.has(row.id) || row.dispatch_status === "failed" || row.dispatch_status === "cancelled") return false;
   if (isPendingScheduledReview(row, today)) return true;
   if (isReadyPlannedPublish(row, today)) return true;
-  return !!activeDispatchIds?.has(row.id);
+  return false;
 }
 
 

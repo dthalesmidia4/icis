@@ -5,6 +5,7 @@ import {
   type OperationalCollaborator,
 } from "@/lib/operationalCollaborators";
 import type { CountableDemandRow } from "@/lib/operationalCount";
+import { collectOperationalDispatchIds, OPERATIONAL_DISPATCH_STATUSES } from "@/lib/scheduledPublishStage";
 
 /** Alias histórico — o formato agora vem de `operationalCollaborators`. */
 export type Collaborator = OperationalCollaborator;
@@ -60,9 +61,9 @@ export function useCollaborators(tenantId: string | null | undefined) {
         // Mesma exclusão estrutural da Visão Geral: publicação agendada sai da fila.
         supabase
           .from("scheduled_publication_dispatches")
-          .select("card_id")
+          .select("card_id,status,updated_at,created_at")
           .eq("tenant_id", tenantId)
-          .in("status", ["scheduled", "dispatching"]),
+          .in("status", OPERATIONAL_DISPATCH_STATUSES),
       ]);
       if (rolesErr) throw rolesErr;
 
@@ -78,9 +79,7 @@ export function useCollaborators(tenantId: string | null | undefined) {
         allowed: f.allowed ?? true,
       }));
       const demandRows = (demands || []) as CountableDemandRow[];
-      const activeDispatchIds = new Set<string>(
-        ((dispatches || []) as any[]).map((d) => d.card_id).filter(Boolean),
-      );
+      const { activeDispatchIds, failedOrCancelledDispatchIds } = collectOperationalDispatchIds(dispatches || []);
 
       const userIds = [
         ...new Set([
@@ -109,6 +108,7 @@ export function useCollaborators(tenantId: string | null | undefined) {
         })),
         demandRows,
         activeDispatchIds,
+        failedOrCancelledDispatchIds,
       });
 
       setCollaborators(res.collaborators);

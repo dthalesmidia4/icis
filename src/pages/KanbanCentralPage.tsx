@@ -563,7 +563,7 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
 
   const navigate = useNavigate();
   const { setSelectedClient } = useSelectedClient();
-  const { activeDispatchIds, count: scheduledCount } = useActiveDispatchIds(tenantId);
+  const { activeDispatchIds, failedOrCancelledDispatchIds, count: scheduledCount } = useActiveDispatchIds(tenantId);
   const { cards: pendingEvalCards, refetch: refetchEval } = usePendingEvaluationCards(tenantId);
   // Relógio reativo (virada de dia / atraso não podem ficar congelados na sessão)
   const nowTs = useNowTick(60_000);
@@ -776,7 +776,7 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
     // Predicado único: dispatch ativo, revisão futura e publicar pronto
     // (anexo final + data futura) saem da fila.
     if (!isSearching) {
-      baseCards = baseCards.filter(card => !isOutOfOperationalBoard(card as any, activeDispatchIds));
+      baseCards = baseCards.filter(card => !isOutOfOperationalBoard(card as any, activeDispatchIds, undefined, failedOrCancelledDispatchIds));
     }
 
     // Fila de liberação: SÓ quando ativada, demandas não liberadas deixam de
@@ -790,7 +790,7 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
       baseCards = baseCards.filter(card => matchesDemandSearch(card as any, searchTerm));
     }
     return baseCards;
-  }, [cards, archivedCards, selectedClientFilter, selectedPeriodFilter, selectedStatusFilter, selectedAreaFilter, activeDispatchIds, canManageQueue, queueActive, releaseConfig, isSearching, searchTerm]);
+  }, [cards, archivedCards, selectedClientFilter, selectedPeriodFilter, selectedStatusFilter, selectedAreaFilter, activeDispatchIds, failedOrCancelledDispatchIds, canManageQueue, queueActive, releaseConfig, isSearching, searchTerm]);
 
   // Se o colaborador está focado na PRÓPRIA coluna e ela ficou sem cards visíveis
   // (realtime/filtros), sai do foco. Nunca desfaz foco manual de gestor nem durante busca.
@@ -4577,7 +4577,7 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
               if (!belongs) return false;
               // Excluir arquivados e cards com publicação agendada (fora da coluna operacional)
               if ((c as any).isArchived) return false;
-              if (isOutOfOperationalBoard(c as any, activeDispatchIds)) return false;
+              if (isOutOfOperationalBoard(c as any, activeDispatchIds, undefined, failedOrCancelledDispatchIds)) return false;
               return true;
             })
 

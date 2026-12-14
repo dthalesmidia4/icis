@@ -9,6 +9,17 @@ const base = {
 };
 
 describe("buildOperationalCollaborators", () => {
+  it("falha/cancelamento conhecido conta na fila sem alterar ownership", () => {
+    const res = buildOperationalCollaborators({
+      ...base,
+      failedOrCancelledDispatchIds: new Set(["cancelled"]),
+      roleRows: [{ user_id: "u1", role: "agency_user" }],
+      functionRows: [{ user_id: "u1", function_key: "publicar", work_area: "midia", allowed: true }],
+      profiles: [{ id: "u1", full_name: "Colaborador" }],
+      demandRows: ["cancelled", "planned"].map((id) => ({ id, assigned_to: "u1", current_function_key: "publicar", publish_date: "2027-01-01", attachments: [{ url: "final.png" }] })),
+    });
+    expect(res.collaborators[0]).toMatchObject({ operationalDemandCount: 1, scheduledDemandCount: 1, totalActiveDemandCount: 2 });
+  });
   it("A: super_admin com função operacional aparece em display e assignable", () => {
     const res = buildOperationalCollaborators({
       ...base,

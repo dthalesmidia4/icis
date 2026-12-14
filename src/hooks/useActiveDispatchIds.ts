@@ -1,38 +1,36 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useRealtimeScheduledDispatches, useDebouncedCallback } from "@/hooks/realtime";
+import { collectOperationalDispatchIds, OPERATIONAL_DISPATCH_STATUSES } from "@/lib/scheduledPublishStage";
 
 /**
  * Retorna um Set com os `card_id` (demands.id) que possuem um dispatch
  * de publicação atualmente ativo (status `scheduled` ou `dispatching`)
  * no tenant informado. Reagem em tempo real a mudanças na tabela
  * `scheduled_publication_dispatches`.
+ * Também identifica o último failed/cancelled por card, somente sem ativo.
  */
 export function useActiveDispatchIds(tenantId: string | null | undefined) {
-  const [ids, setIds] = useState<Set<string>>(new Set());
+  const [dispatchIds, setDispatchIds] = useState(() => collectOperationalDispatchIds([]));
   const [loading, setLoading] = useState(true);
 
   const fetchIds = useCallback(async () => {
     if (!tenantId) {
-      setIds(new Set());
+      setDispatchIds(collectOperationalDispatchIds([]));
       setLoading(false);
       return;
     }
     const { data, error } = await supabase
       .from("scheduled_publication_dispatches")
-      .select("card_id")
+      .select("card_id,status,updated_at,created_at")
       .eq("tenant_id", tenantId)
-      .in("status", ["scheduled", "dispatching"]);
+      .in("status", OPERATIONAL_DISPATCH_STATUSES);
     if (error) {
       console.error("[useActiveDispatchIds] fetch error", error);
       setLoading(false);
       return;
     }
-    const next = new Set<string>();
-    (data || []).forEach((row: any) => {
-      if (row?.card_id) next.add(row.card_id as string);
-    });
-    setIds(next);
+    setDispatchIds(collectOperationalDispatchIds(data || []));
     setLoading(false);
   }, [tenantId]);
 
@@ -51,5 +49,5 @@ export function useActiveDispatchIds(tenantId: string | null | undefined) {
     onChange: () => debouncedRefetch(),
   });
 
-  return { activeDispatchIds: ids, count: ids.size, loading };
+  return { ...dispatchIds, count: dispatchIds.activeDispatchIds.size, loading };
 }

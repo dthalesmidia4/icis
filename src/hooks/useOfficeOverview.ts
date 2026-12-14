@@ -17,7 +17,7 @@ import {
 } from "@/lib/officeSchedule";
 import { zonedClockParts } from "@/lib/reorderSequence";
 import { isClientWaitingFunction, normalizeWorkArea, type WorkArea } from "@/lib/flowFunctions";
-import { isPendingScheduledReview, isReadyPlannedPublish, operationalToday } from "@/lib/scheduledPublishStage";
+import { isOutOfOperationalBoard, operationalToday } from "@/lib/scheduledPublishStage";
 
 
 
@@ -183,7 +183,7 @@ export function useOfficeOverview(
 ): OfficeOverview {
   const now = useNowTick(60_000);
   const { collaborators, loading: loadingCollaborators } = useCollaborators(tenantId);
-  const { activeDispatchIds } = useActiveDispatchIds(tenantId);
+  const { activeDispatchIds, failedOrCancelledDispatchIds } = useActiveDispatchIds(tenantId);
   const { config: workHours } = useWorkHoursConfig(tenantId);
 
   const [demands, setDemands] = useState<RawDemand[]>([]);
@@ -423,15 +423,11 @@ export function useOfficeOverview(
         .filter(
           (c) =>
             !isClientWaitingFunction(c.functionKey) &&
-            !activeDispatchIds.has(c.id) &&
-            // Conferência de publicação só entra na mesa a partir da data.
-            !isPendingScheduledReview(
-              { current_function_key: c.functionKey, publish_date: c.publishDate },
+            !isOutOfOperationalBoard(
+              { id: c.id, current_function_key: c.functionKey, publish_date: c.publishDate, attachments: c.attachments },
+              activeDispatchIds,
               today,
-            ) &&
-            !isReadyPlannedPublish(
-              { current_function_key: c.functionKey, publish_date: c.publishDate, attachments: c.attachments },
-              today,
+              failedOrCancelledDispatchIds,
             ),
         )
         .sort((a, b) => (a.startTs ?? Infinity) - (b.startTs ?? Infinity));
@@ -508,7 +504,7 @@ export function useOfficeOverview(
 
     const max = raw.reduce((m, s) => Math.max(m, s.queueCount), 0);
     return raw.map((s) => ({ ...s, loadRatio: max > 0 ? s.queueCount / max : 0 }));
-  }, [cards, collaborators, activeDispatchIds, now, workHours, schedulesByUser, areaFilter]);
+  }, [cards, collaborators, activeDispatchIds, failedOrCancelledDispatchIds, now, workHours, schedulesByUser, areaFilter]);
 
   const totals = useMemo(() => {
     const queued = new Set<string>();

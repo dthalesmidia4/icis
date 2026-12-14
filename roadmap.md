@@ -7,3 +7,4 @@
 - [x] Alinhar KPIs e Composição à fatura canônica, preservando listas operacionais; regressão sintética OUT/NOV validada.
 - [x] Patch focal multiplayer do Escritório: canal privado, destinos reais, caminhada/assentos e avisos; 27 testes passaram, cena sintética validou cinco áreas e retorno à mesa; build OK.
 - [ ] Validar duas sessões reais e isolamento de tenant — bloqueado: Supabase externo sem sessão gerenciável.
+- [x] Patch focal de disparos: último failed/cancelled sem ativo propagado nas filas e contagens; 29 testes focados passaram e build OK.

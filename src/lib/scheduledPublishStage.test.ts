@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isOutOfOperationalBoard } from "./scheduledPublishStage";
+import { collectOperationalDispatchIds, isOutOfOperationalBoard } from "./scheduledPublishStage";
 import { countOperationalDemands } from "./operationalCount";
 
 const TODAY = "2026-12-04";
@@ -66,5 +66,56 @@ describe("publicar pronto (anexo final + data futura)", () => {
     const c = countOperationalDemands(rows as any, "u", new Set(), T);
     expect(c.scheduledDemandCount).toBe(2);
     expect(c.operationalDemandCount).toBe(1);
+  });
+});
+
+describe("último dispatch e prioridade operacional", () => {
+  const row = { id: "checkup", assigned_to: U, current_function_key: "publicar", publish_date: "2026-12-28", attachments: [{ url: "final.png" }] };
+  const dispatch = (status: string, updated_at = "2026-12-14T12:00:00Z", created_at = updated_at) => ({ card_id: row.id, status, updated_at, created_at });
+
+  it.each(["failed", "cancelled"])("%s mais recente restaura publicação e conferência futura na fila", (status) => {
+    const sets = collectOperationalDispatchIds([dispatch(status)]);
+    expect(sets.failedOrCancelledDispatchIds.has(row.id)).toBe(true);
+    for (const current_function_key of ["publicar", "revisar_publicacao"]) {
+      expect(isOutOfOperationalBoard({ ...row, current_function_key }, sets.activeDispatchIds, TODAY, sets.failedOrCancelledDispatchIds)).toBe(false);
+    }
+    expect(countOperationalDemands([row], U, sets.activeDispatchIds, TODAY, sets.failedOrCancelledDispatchIds)).toMatchObject({ operationalDemandCount: 1, scheduledDemandCount: 0 });
+  });
+
+  it.each(["scheduled", "dispatching"])("qualquer %s ativo prevalece mesmo com falha mais nova", (status) => {
+    const sets = collectOperationalDispatchIds([dispatch(status, "2026-12-13T12:00:00Z"), dispatch("failed")]);
+    expect(sets.activeDispatchIds.has(row.id)).toBe(true);
+    expect(sets.failedOrCancelledDispatchIds.size).toBe(0);
+    expect(isOutOfOperationalBoard({ ...row, dispatch_status: "cancelled" }, sets.activeDispatchIds, TODAY, new Set([row.id]))).toBe(true);
+  });
+
+  it.each(["published", "scheduled"])("cancelamento histórico seguido de %s não bloqueia, em qualquer ordem", (status) => {
+    const rows = [dispatch("cancelled", "2026-12-12T12:00:00Z"), dispatch(status)];
+    for (const list of [rows, [...rows].reverse()]) {
+      const sets = collectOperationalDispatchIds(list);
+      expect(sets.failedOrCancelledDispatchIds.size).toBe(0);
+      expect(isOutOfOperationalBoard(row, sets.activeDispatchIds, TODAY, sets.failedOrCancelledDispatchIds)).toBe(true);
+    }
+  });
+
+  it("usa updated_at e desempata por created_at; aceita created_at sem atualização", () => {
+    expect(collectOperationalDispatchIds([
+      dispatch("published", "2026-12-13T12:00:00Z", "2026-12-13T12:00:00Z"),
+      dispatch("cancelled", "2026-12-14T12:00:00Z", "2026-12-12T12:00:00Z"),
+    ]).failedOrCancelledDispatchIds.has(row.id)).toBe(true);
+    expect(collectOperationalDispatchIds([
+      dispatch("cancelled", "2026-12-14T12:00:00Z", "2026-12-12T12:00:00Z"),
+      dispatch("published", "2026-12-14T12:00:00Z", "2026-12-13T12:00:00Z"),
+    ]).failedOrCancelledDispatchIds.size).toBe(0);
+    expect(collectOperationalDispatchIds([{ ...dispatch("failed"), updated_at: null }]).failedOrCancelledDispatchIds.has(row.id)).toBe(true);
+  });
+
+  it("sem dispatch, publicação futura com mídia continua oculta", () => {
+    const sets = collectOperationalDispatchIds([]);
+    expect(isOutOfOperationalBoard(row, sets.activeDispatchIds, TODAY, sets.failedOrCancelledDispatchIds)).toBe(true);
+  });
+
+  it("status de falha conhecido na própria demanda também restaura conferência futura", () => {
+    expect(isOutOfOperationalBoard({ ...row, current_function_key: "revisar_publicacao", dispatch_status: "failed" }, new Set(), TODAY)).toBe(false);
   });
 });
