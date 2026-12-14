@@ -119,6 +119,8 @@ interface CentralKanbanCard extends KanbanCardData {
   periodPlanId: string;
   isArchived?: boolean;
   archived_at?: string | null;
+  pipeline_id?: string | null;
+  status_id?: string | null;
   assigned_to?: string | null;
   additional_assignees?: string[];
   status_color?: string | null;
@@ -928,7 +930,9 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
         status: newStatusName ?? card.status,
         title: payload.title ?? card.title,
         demand_type: payload.demand_type ?? card.demand_type,
-        demand_type_key: payload.demand_type_key ?? card.demand_type_key,
+        demand_type_key: payload.demand_type_key !== undefined ? payload.demand_type_key : card.demand_type_key,
+        pipeline_id: payload.pipeline_id !== undefined ? payload.pipeline_id : (card as any).pipeline_id,
+        status_id: payload.status_id !== undefined ? payload.status_id : (card as any).status_id,
         assigned_to: payload.assigned_to !== undefined ? payload.assigned_to : card.assigned_to,
         current_function_key: payload.current_function_key !== undefined ? payload.current_function_key : card.current_function_key,
         publish_date: payload.publish_date ?? card.publish_date,
@@ -1021,6 +1025,8 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
         periodPlanId: period?.id || "",
         isArchived: !!data.archived_at,
         archived_at: data.archived_at,
+        pipeline_id: (data as any).pipeline_id ?? null,
+        status_id: (data as any).status_id ?? null,
         source: data.source,
         demand_id: data.id,
         demand_type: data.demand_type,
@@ -1316,6 +1322,8 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
           periodPlanId: period?.id || "",
           isArchived,
           archived_at: demand.archived_at,
+          pipeline_id: demand.pipeline_id ?? null,
+          status_id: demand.status_id ?? null,
           source: demand.source,
           demand_id: demand.id,
           demand_type: demand.demand_type,
@@ -1764,12 +1772,20 @@ const KanbanCentralPage = ({ modeSelector, headerTitle, headerIcon }: KanbanCent
       ...updatedCard,
       demand_type: updatedCard.demand_type ?? selectedCard?.demand_type ?? null,
       demand_type_key: updatedCard.demand_type_key ?? selectedCard?.demand_type_key ?? null,
-      current_function_key: (updatedCard as any).current_function_key ?? (selectedCard as any)?.current_function_key ?? null,
+      // undefined = campo não veio (mantém); null explícito = limpar (não ressuscitar).
+      current_function_key: "current_function_key" in (updatedCard as any)
+        ? (updatedCard as any).current_function_key ?? null
+        : (selectedCard as any)?.current_function_key ?? null,
+      assigned_to: "assigned_to" in (updatedCard as any)
+        ? (updatedCard as any).assigned_to ?? null
+        : (selectedCard as any)?.assigned_to ?? null,
+      pipeline_id: (updatedCard as any).pipeline_id !== undefined ? (updatedCard as any).pipeline_id : (selectedCard as any)?.pipeline_id ?? null,
+      status_id: (updatedCard as any).status_id !== undefined ? (updatedCard as any).status_id : (selectedCard as any)?.status_id ?? null,
       clientName: (updatedCard as any).clientName ?? selectedCard?.clientName ?? "Cliente",
       clientId: (updatedCard as any).clientId ?? selectedCard?.clientId ?? "",
       periodPlanId: (updatedCard as any).periodPlanId ?? selectedCard?.periodPlanId ?? "",
 
-      isArchived: nowArchived || selectedCard?.isArchived || false,
+      isArchived: nowArchived || (!("archived_at" in (updatedCard as any)) && !!selectedCard?.isArchived),
     } as CentralKanbanCard;
     setSelectedCard(updatedCentralCard);
     if (nowArchived) {

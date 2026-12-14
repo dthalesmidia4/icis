@@ -790,6 +790,9 @@ const Scheduled = () => {
                             <span className="opacity-90">{c.clientName}</span>
                             {" · "}
                             <span className="opacity-95">{cleanTitle}</span>
+                            {(c as any).awaiting_schedule && (
+                              <span className="block font-semibold opacity-95">Aguardando agendamento</span>
+                            )}
                           </div>
                         );
                       })}
@@ -888,7 +891,12 @@ const Scheduled = () => {
                               variant="outline"
                               size="sm"
                               className="h-7 gap-1.5"
-                              onClick={(e) => { e.stopPropagation(); setRescheduleCard(card); }}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                // Sem dispatch: abre o TaskCard para o agendamento real (fluxo habitual).
+                                if ((card as any).awaiting_schedule) { setSelectedDay(null); handleCardClick(card); }
+                                else setRescheduleCard(card);
+                              }}
                             >
                               <CalendarClock className="h-3.5 w-3.5" />
                               {(card as any).awaiting_schedule ? "Agendar" : "Reagendar"}

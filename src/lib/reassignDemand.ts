@@ -11,7 +11,7 @@
  */
 import {
   loadFlowSequenceKeys,
-  previewStageForAssignee,
+  previewStageForAssignee, hydrateStagePreviewCard,
   transitionDemand,
   type StagePreviewCard,
 } from "@/lib/demandTransition";
@@ -110,15 +110,21 @@ export async function evaluateReassign(params: {
     // A DECISÃO DE ETAPA É DO KERNEL DO BANCO (mesmas funções usadas no commit).
     // Nenhum fallback local escolhe etapa: se o kernel não devolve etapa, não
     // existe etapa válida deste fluxo para o colaborador.
+    // Contexto real do registro quando o card veio parcial; erro de leitura
+    // nunca vira "nenhuma etapa válida".
+    const hydrated = await hydrateStagePreviewCard(tenantId, {
+      id: card.id,
+      demand_type_key: card.demand_type_key,
+      work_area: card.work_area as any,
+      origin: card.origin,
+      current_function_key: currentKey,
+    });
+    if (hydrated.ok === false) {
+      return { ...base, allowed: false, blockedBy: "function", message: hydrated.message };
+    }
     const resolved = await previewStageForAssignee({
       tenantId,
-      card: {
-        id: card.id,
-        demand_type_key: card.demand_type_key ?? null,
-        work_area: (card.work_area as any) ?? null,
-        origin: card.origin ?? null,
-        current_function_key: currentKey,
-      },
+      card: hydrated.card,
       userId: newAssignedTo,
       administrative: (params.mode ?? "administrative_reassign") === "administrative_reassign",
     });

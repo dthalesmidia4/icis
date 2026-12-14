@@ -87,10 +87,12 @@ export function hasFinalAttachments(attachments: unknown): boolean {
  * Sem anexo final ou sem data válida continua na fila.
  */
 export function isReadyPlannedPublish(
-  row: { current_function_key?: string | null; publish_date?: string | null; attachments?: unknown } | null | undefined,
+  row: { current_function_key?: string | null; publish_date?: string | null; attachments?: unknown; dispatch_status?: string | null } | null | undefined,
   today: string = operationalToday(),
 ): boolean {
   if (!isScheduledPublishStage(row)) return false;
+  // Falha/cancelamento conhecido sem dispatch ativo: precisa de ação, não esconder.
+  if (row?.dispatch_status === "failed" || row?.dispatch_status === "cancelled") return false;
   const d = (row?.publish_date ?? "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
   if (d <= today) return false;

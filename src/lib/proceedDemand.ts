@@ -832,7 +832,18 @@ export async function getPipelineSequence(
   demandTypeKey?: string | null,
   opts?: SequenceOptions,
 ): Promise<{ function_key: string; name: string }[]> {
-  const typeKey = coerceDemandTypeKey(demandTypeKey);
+  let typeKey = coerceDemandTypeKey(demandTypeKey);
+  if (!typeKey && tenantId && opts?.demandId) {
+    // Tipo ausente no objeto: usa o tipo real do registro (nunca default de outro tipo).
+    const { data: row, error: readErr } = await supabase
+      .from("demands")
+      .select("demand_type_key" as any)
+      .eq("id", opts.demandId)
+      .eq("tenant_id", tenantId)
+      .maybeSingle();
+    if (readErr) console.error("[getPipelineSequence] erro ao ler tipo da demanda", readErr);
+    typeKey = coerceDemandTypeKey((row as any)?.demand_type_key);
+  }
   if (!typeKey || !tenantId) return [];
 
   let workArea = opts?.workArea ?? null;

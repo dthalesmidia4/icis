@@ -23,6 +23,7 @@ import { useActiveDispatchIds } from "@/hooks/useActiveDispatchIds";
 import { usePendingEvaluationCards, type PendingEvaluationCard } from "@/hooks/usePendingEvaluationCards";
 import { EvaluatePlanCardModal } from "@/components/EvaluatePlanCardModal";
 import { ClientSendHistoryPopover } from "@/components/kanban/ClientSendHistoryPopover";
+import { isOutOfOperationalBoard } from "@/lib/scheduledPublishStage";
 import { evaluateReassign, applyReassign, reassignFailureMessage } from "@/lib/reassignDemand";
 import { useExecutionExitGuard } from "@/hooks/useExecutionExitGuard";
 import {
@@ -246,7 +247,7 @@ const CollaboratorDemands = () => {
 
   const sortedCards = useMemo(() => {
     const arr = [...cards].filter(
-      (c) => !activeDispatchIds.has(c.id) && isOperationallyReleased(c, releaseConfig),
+      (c) => !isOutOfOperationalBoard(c as any, activeDispatchIds) && isOperationallyReleased(c, releaseConfig),
     );
     const getVal = (c: KanbanCardData): string => {
       switch (sortKey) {

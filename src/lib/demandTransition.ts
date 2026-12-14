@@ -230,6 +230,53 @@ export interface StagePreviewCard {
   current_function_key?: string | null;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export type HydratedPreviewCard =
+  | { ok: true; card: StagePreviewCard }
+  | { ok: false; message: string };
+
+/**
+ * Completa tipo/área/origem/etapa a partir do próprio registro quando o objeto
+ * recebido veio parcial (undefined/null). Rascunho/sem id: devolve como veio.
+ * Nunca inventa default de outro tipo; erro de leitura vira mensagem clara.
+ */
+export async function hydrateStagePreviewCard(
+  tenantId: string,
+  card: StagePreviewCard,
+): Promise<HydratedPreviewCard> {
+  const incomplete =
+    card.demand_type_key == null || card.work_area == null || card.origin === undefined;
+  if (!incomplete || !card.id || !UUID_RE.test(card.id) || !tenantId) return { ok: true, card };
+  let data: any = null;
+  let error: any = null;
+  try {
+    ({ data, error } = await (supabase as any)
+      .from("demands")
+      .select("id,tenant_id,demand_type_key,work_area,origin,current_function_key,pipeline_id,status_id")
+      .eq("id", card.id)
+      .eq("tenant_id", tenantId)
+      .maybeSingle());
+  } catch (e) {
+    error = e;
+  }
+  if (error) {
+    return { ok: false, message: `Não foi possível ler o tipo/área da demanda: ${error?.message ?? String(error)}` };
+  }
+  if (!data) return { ok: false, message: "Demanda não encontrada para calcular a etapa." };
+  return {
+    ok: true,
+    card: {
+      ...card,
+      demand_type_key: card.demand_type_key ?? data.demand_type_key ?? null,
+      work_area: card.work_area ?? data.work_area ?? null,
+      origin: card.origin !== undefined ? card.origin : (data.origin ?? null),
+      current_function_key:
+        card.current_function_key !== undefined ? card.current_function_key : (data.current_function_key ?? null),
+    },
+  };
+}
+
 /** Etapa que o banco daria a este responsável (sem gravar). */
 export async function previewStageForAssignee(params: {
   tenantId: string;
@@ -238,7 +285,13 @@ export async function previewStageForAssignee(params: {
   administrative?: boolean;
   direction?: "auto" | "forward" | "backward";
 }): Promise<string | null> {
-  const { tenantId, card, userId } = params;
+  const { tenantId, userId } = params;
+  const hydrated = await hydrateStagePreviewCard(tenantId, params.card);
+  if (hydrated.ok === false) {
+    console.error("[demandTransition] preview context error", hydrated.message);
+    return null;
+  }
+  const card = hydrated.card;
   let data: any = null;
   let error: any = null;
   try {
@@ -268,7 +321,13 @@ export async function loadFlowSequenceKeys(params: {
   tenantId: string;
   card: StagePreviewCard;
 }): Promise<string[]> {
-  const { tenantId, card } = params;
+  const { tenantId } = params;
+  const hydrated = await hydrateStagePreviewCard(tenantId, params.card);
+  if (hydrated.ok === false) {
+    console.error("[demandTransition] sequence context error", hydrated.message);
+    return [];
+  }
+  const card = hydrated.card;
   let data: any = null;
   let error: any = null;
   try {
