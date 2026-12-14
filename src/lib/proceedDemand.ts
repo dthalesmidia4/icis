@@ -1166,12 +1166,12 @@ export async function previewNextStageRouting({
   demandTypeKey,
   currentFunctionKey,
 }: ProceedInput): Promise<NextStageRoutingPreview> {
-  const typeKey = coerceDemandTypeKey(demandTypeKey);
+  const meta = await getDemandFlowMeta(demandId);
+  const typeKey = coerceDemandTypeKey(demandTypeKey) ?? meta.typeKey;
   if (!typeKey) {
     return { available: false, reason: "Defina o tipo da demanda antes de prosseguir.", candidates: [] };
   }
   const stage = await resolveCurrentStage(demandId, currentFunctionKey);
-  const meta = await getDemandFlowMeta(demandId);
   const sequence = await getPipelineSequence(tenantId, typeKey, {
     demandId,
     workArea: meta.workArea,
@@ -1251,7 +1251,8 @@ export async function proceedDemand({
   currentFunctionKey,
   forcedAssigneeId,
 }: ProceedInput): Promise<ProceedResult> {
-  const typeKey = coerceDemandTypeKey(demandTypeKey);
+  const flowMeta = await getDemandFlowMeta(demandId);
+  const typeKey = coerceDemandTypeKey(demandTypeKey) ?? flowMeta.typeKey;
   if (!typeKey) {
     return {
       success: false,
@@ -1261,7 +1262,6 @@ export async function proceedDemand({
   }
   currentFunctionKey = await resolveCurrentStage(demandId, currentFunctionKey);
 
-  const flowMeta = await getDemandFlowMeta(demandId);
   const flowArea = flowMeta.workArea;
   const sequence = await getPipelineSequence(tenantId, typeKey, { demandId, workArea: flowArea, origin: flowMeta.origin });
 
@@ -1468,7 +1468,8 @@ export async function regressDemand({
   targetUserId?: string | null;
 }): Promise<ProceedResult> {
 
-  const typeKey = coerceDemandTypeKey(demandTypeKey);
+  const backMeta = await getDemandFlowMeta(demandId);
+  const typeKey = coerceDemandTypeKey(demandTypeKey) ?? backMeta.typeKey;
   if (!typeKey) {
     return { success: false, needsTypeKey: true, message: "Defina o tipo da demanda antes de voltar." };
   }
@@ -1476,7 +1477,6 @@ export async function regressDemand({
   if (!currentFunctionKey) {
     return { success: false, message: "Esta demanda ainda não iniciou o fluxo." };
   }
-  const backMeta = await getDemandFlowMeta(demandId);
   const backArea = backMeta.workArea;
   const sequence = await getPipelineSequence(tenantId, typeKey, { demandId, workArea: backArea, origin: backMeta.origin });
 
@@ -1657,7 +1657,7 @@ export async function isAtLastFlowFunction(
   opts?: SequenceOptions,
 ): Promise<boolean> {
   const typeKey = coerceDemandTypeKey(demandTypeKey);
-  if (!typeKey || !currentFunctionKey) return false;
+  if ((!typeKey && !opts?.demandId) || !currentFunctionKey) return false;
   const sequence = await getPipelineSequence(tenantId, typeKey, opts);
   if (sequence.length === 0) return false;
   return sequence[sequence.length - 1].function_key === currentFunctionKey;
@@ -1686,7 +1686,12 @@ export async function resolveInitialFunctionKey(
   currentFunctionKey?: string | null,
   opts?: SequenceOptions,
 ): Promise<ResolveInitialFunctionResult> {
-  const typeKey = coerceDemandTypeKey(demandTypeKey);
+  let typeKey = coerceDemandTypeKey(demandTypeKey);
+  if (!typeKey && opts?.demandId) {
+    const meta = await getDemandFlowMeta(opts.demandId);
+    typeKey = meta.typeKey;
+    opts = { ...opts, workArea: opts.workArea ?? meta.workArea, origin: opts.origin ?? meta.origin };
+  }
   if (!typeKey) {
     return { success: false, shouldUpdate: false, message: "Tipo de demanda inválido." };
   }

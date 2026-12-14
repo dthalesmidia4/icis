@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { deliverDemand, jumpToFunction, proceedDemand } from "./proceedDemand";
+import { deliverDemand, getRegressOptions, isAtLastFlowFunction, jumpToFunction, previewNextStageRouting, proceedDemand, regressDemand, resolveInitialFunctionKey } from "./proceedDemand";
 
 const mocks = vi.hoisted(() => ({
   candidates: vi.fn(),
@@ -85,7 +85,7 @@ const SISTEMAS_RULES = SISTEMAS_SEQ.map((f) => ({
 }));
 
 /** Card de Sistemas em Desenvolver, responsável `eric` (tem a função Testar). */
-const mockSistemasFlow = (assignments: any[] | null = [{ id: "a1" }]) => {
+const mockSistemasFlow = (assignments: any[] | null = [{ id: "a1" }], typeKey: string | null = "desenvolvimento", currentStage = "desenvolver") => {
   mocks.from.mockImplementation((table: string) => {
     const data =
       table === "demands"
@@ -93,11 +93,11 @@ const mockSistemasFlow = (assignments: any[] | null = [{ id: "a1" }]) => {
             id: "d1",
             tenant_id: "t1",
             assigned_to: "eric",
-            current_function_key: "desenvolver",
+            current_function_key: currentStage,
             additional_assignees: [],
             work_area: "sistemas",
             origin: "interno",
-            demand_type_key: "desenvolvimento",
+            demand_type_key: typeKey,
             due_date: null,
             delivery_date: null,
           }
@@ -180,5 +180,66 @@ describe("etapa de Testar: quem desenvolveu pode testar o próprio desenvolvimen
       expect.objectContaining({ functionKey: "revisar", excludeUserIds: ["eric"] }),
     );
     expect(mocks.transition).not.toHaveBeenCalled();
+  });
+});
+
+describe("tipo ausente nas props: fallback do registro em Sistemas", () => {
+  const input = { demandId: "d1", tenantId: "t1", currentFunctionKey: "desenvolver" };
+
+  beforeEach(() => {
+    mockSistemasFlow();
+    mocks.candidates.mockResolvedValue([{ userId: "eric", fullName: "Eric", preferred: false }]);
+  });
+
+  it("preview usa o tipo real e preserva a área Sistemas", async () => {
+    expect(await previewNextStageRouting(input)).toMatchObject({ available: true, functionKey: "testar", suggestedUserId: "eric" });
+    expect(mocks.candidates).toHaveBeenCalledWith(expect.objectContaining({ workArea: "sistemas", functionKey: "testar" }));
+  });
+
+  it("prosseguir usa o tipo real e mantém o kernel", async () => {
+    expect(await proceedDemand(input)).toMatchObject({ success: true, functionKey: "testar" });
+    expect(mocks.transition).toHaveBeenCalledWith(expect.objectContaining({ targetFunctionKey: "testar", preferredUserId: "eric" }));
+  });
+
+  it("voltar usa o tipo real e oferece outras etapas anteriores no menu", async () => {
+    mockSistemasFlow(undefined, "desenvolvimento", "revisar");
+    expect(await getRegressOptions("t1", "d1", undefined, "revisar")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ functionKey: "desenvolver" }),
+      expect.objectContaining({ functionKey: "testar" }),
+    ]));
+    mockSistemasFlow(undefined, "desenvolvimento", "testar");
+    expect(await regressDemand({ ...input, currentFunctionKey: "testar" })).toMatchObject({ success: true, functionKey: "desenvolver" });
+    expect(mocks.transition).toHaveBeenCalledWith(expect.objectContaining({ intent: "move_back", targetFunctionKey: "desenvolver" }));
+  });
+
+  it("última etapa e etapa inicial permitem fallback com demandId", async () => {
+    expect(await isAtLastFlowFunction("t1", undefined, "publicar", { demandId: "d1" })).toBe(true);
+    expect(await isAtLastFlowFunction("t1", undefined, "testar", { demandId: "d1" })).toBe(false);
+    expect(await resolveInitialFunctionKey("t1", undefined, undefined, { demandId: "d1" })).toMatchObject({ success: true, functionKey: "desenvolver", shouldUpdate: true });
+  });
+
+  it("não substitui um tipo válido informado nem adiciona leitura de metadata", async () => {
+    mockSistemasFlow(undefined, null);
+    expect(await previewNextStageRouting({ ...input, demandTypeKey: "desenvolvimento" })).toMatchObject({ available: true, functionKey: "testar" });
+    const metaReads = mocks.from.mock.results.filter((r) => r.value.select.mock.calls.some(([fields]: [string]) => fields === "work_area, origin, demand_type_key, client_id"));
+    expect(metaReads).toHaveLength(1);
+  });
+
+  it("tipo realmente ausente ou inválido mantém mensagens e não transiciona", async () => {
+    for (const typeKey of [null, "tipo_inexistente"]) {
+      mockSistemasFlow(undefined, typeKey);
+      expect(await previewNextStageRouting(input)).toMatchObject({ available: false, reason: "Defina o tipo da demanda antes de prosseguir." });
+      expect(await proceedDemand(input)).toMatchObject({ success: false, needsTypeKey: true });
+      expect(await regressDemand(input)).toMatchObject({ success: false, needsTypeKey: true });
+      expect(await resolveInitialFunctionKey("t1", undefined, undefined, { demandId: "d1" })).toMatchObject({ success: false, message: "Tipo de demanda inválido." });
+      expect(await isAtLastFlowFunction("t1", undefined, "publicar", { demandId: "d1" })).toBe(false);
+    }
+    expect(mocks.transition).not.toHaveBeenCalled();
+  });
+
+  it("rascunho sem id não inventa tipo nem consulta o registro", async () => {
+    expect(await isAtLastFlowFunction("t1", undefined, "publicar")).toBe(false);
+    expect(await resolveInitialFunctionKey("t1")).toMatchObject({ success: false, message: "Tipo de demanda inválido." });
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 });
